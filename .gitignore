@@ -2,3 +2,4 @@
 *.dat
 *.dat.lock
 bursa-*.tmp
+/out/
