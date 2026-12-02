@@ -45,6 +45,18 @@ public final class Wallet implements Serializable {
         history.add(transaction);
     }
 
+    /** Removes an entry and reverses its effect on the balance. */
+    void remove(Transaction transaction) {
+        if (!history.remove(transaction)) throw new IllegalArgumentException("Entry not found in " + name + ".");
+        balance = balance.subtract(transaction.signedAmount());
+    }
+
     void setBudget(MonthlyBudget budget) { budgets.put(budget.getMonth(), budget); }
+    boolean removeBudget(YearMonth month) { return budgets.remove(month) != null; }
     void setSavingsGoal(SavingsGoal goal) { savingsGoal = goal; }
+    boolean clearSavingsGoal() {
+        boolean had = savingsGoal != null;
+        savingsGoal = null;
+        return had;
+    }
 }

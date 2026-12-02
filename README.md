@@ -64,6 +64,7 @@ Bursa uses `bursa.dat` in the working directory by default. To open or create a 
 | **5** | View a wallet's balance, transaction history, budgets, and savings goal. |
 | **6** | Set or replace a spending limit for a month in `YYYY-MM` format. |
 | **7** | Set or replace a wallet's savings goal. |
+| **8** | Deletion mode: delete a wallet, a journal entry, a monthly budget, a savings goal, or all saved data. |
 | **0** | Save the ledger and exit. |
 
 Create a wallet with **2**, then use **3** to record its starting funds as `INCOME`. New wallets start at PHP 0.00. When prompted for a wallet, enter its displayed number or its UUID. Set the `NO_COLOR` environment variable to disable console colors.
@@ -71,6 +72,7 @@ Create a wallet with **2**, then use **3** to record its starting funds as `INCO
 - **Amounts and transfers.** Enter positive amounts with up to two decimal places. Bursa uses `BigDecimal` for exact decimal arithmetic and rejects expenses or transfers that would overdraw a wallet. A transfer creates an outgoing and an incoming entry with the same transfer ID, amount, and timestamp.
 - **Monthly budgets.** Only expenses count toward the limit. Bursa groups them by month using the ledger's `Asia/Manila` time zone by default. A negative remaining amount shows overspending. The limit is advisory.
 - **Savings goals.** Each wallet has one active goal. Progress uses the current wallet balance and is displayed up to 100%. An expense or outgoing transfer can reduce progress.
+- **Deletion mode.** Option **8** opens the *Compost bin*. Every deletion asks you to type `DELETE` (or `DELETE ALL` to wipe every wallet). Anything else cancels. Deleting a wallet discards its balance, history, budgets, and goal. Other wallets keep their side of past transfers. Deleting a journal entry reverses its effect on the balance. A transfer is deleted from both wallets, and Bursa rejects a deletion that would make a balance negative. Deletions become permanent when Bursa saves on exit.
 - **Local storage.** Bursa loads the ledger on startup and saves on normal exit or end-of-input. `StorageManager` locks the data file for the session through a companion lock file, then saves by atomically replacing the previous snapshot. A corrupt or incompatible file stops startup and is preserved. The snapshot is unencrypted.
 
 ## Sample console demo
@@ -155,7 +157,7 @@ javac --release 17 -Xlint:all -d out $sources
 java -cp out LedgerTest
 ```
 
-[LedgerTest.java](src/LedgerTest.java) checks wallet balances, linked transfers, rejected transactions, monthly budget boundaries, savings progress, and storage behavior.
+[LedgerTest.java](src/LedgerTest.java) checks wallet balances, linked transfers, rejected transactions, monthly budget boundaries, savings progress, deletion mode, and storage behavior.
 
 ## Known limitations
 

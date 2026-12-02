@@ -72,6 +72,7 @@ public final class LedgerTest {
         equal(money("90.00"), goal.progressPercent(savings.getBalance()), "Withdrawal reduces progress");
 
         Path directory = Files.createTempDirectory("bursa-test-");
+        runDeletionChecks();
         Path data = directory.resolve("ledger.dat");
         try {
             try (StorageManager storage = new StorageManager(data)) {
@@ -106,6 +107,54 @@ public final class LedgerTest {
             Files.deleteIfExists(directory);
         }
         System.out.println("All Bursa regression checks passed.");
+    }
+
+    private static void runDeletionChecks() {
+        LedgerService ledger = new LedgerService(ZoneId.of("Asia/Manila"));
+        Wallet a = ledger.createWallet("A", WalletType.PERSONAL);
+        Wallet b = ledger.createWallet("B", WalletType.SAVINGS);
+        Transaction income = ledger.addTransaction(a.getId(), TransactionType.INCOME, money("100"), "Salary");
+        Transaction food = ledger.addTransaction(a.getId(), TransactionType.EXPENSE, money("30"), "Food");
+        UUID transfer = ledger.transfer(a.getId(), b.getId(), money("50"));
+
+        // Deleting income would leave A at -30: rejected, nothing changes.
+        invalid(() -> ledger.deleteTransaction(a.getId(), income.getId()));
+        equal(money("20.00"), a.getBalance(), "Rejected deletion keeps balance");
+        ledger.deleteTransaction(a.getId(), food.getId());
+        equal(money("50.00"), a.getBalance(), "Deleted expense is refunded");
+        invalid(() -> ledger.deleteTransaction(a.getId(), food.getId()));
+
+        // Deleting one side of a transfer removes both linked entries.
+        Transaction credit = b.getHistory().get(0);
+        equal(transfer, credit.getTransferId(), "Transfer setup");
+        ledger.deleteTransaction(b.getId(), credit.getId());
+        equal(money("100.00"), a.getBalance(), "Transfer source restored");
+        equal(money("0.00"), b.getBalance(), "Transfer destination reversed");
+        equal(0, b.getHistory().size(), "Credit removed");
+        equal(1, a.getHistory().size(), "Debit removed");
+
+        YearMonth month = YearMonth.of(2026, 12);
+        ledger.setBudget(a.getId(), month, money("10"));
+        ledger.deleteBudget(a.getId(), month);
+        check(a.getBudgets().isEmpty(), "Budget deleted");
+        invalid(() -> ledger.deleteBudget(a.getId(), month));
+        ledger.setSavingsGoal(b.getId(), "Trip", money("10"));
+        ledger.deleteSavingsGoal(b.getId());
+        check(b.getSavingsGoal().isEmpty(), "Goal deleted");
+        invalid(() -> ledger.deleteSavingsGoal(b.getId()));
+
+        // A transfer whose other wallet was deleted can still be removed on the remaining side.
+        ledger.transfer(a.getId(), b.getId(), money("40"));
+        ledger.deleteWallet(b.getId());
+        equal(1, ledger.getWallets().size(), "Wallet deleted");
+        invalid(() -> ledger.getWallet(b.getId()));
+        invalid(() -> ledger.deleteWallet(b.getId()));
+        ledger.deleteTransaction(a.getId(), a.getHistory().get(1).getId());
+        equal(money("100.00"), a.getBalance(), "Orphan transfer side removed");
+
+        ledger.createWallet("C", WalletType.E_WALLET);
+        equal(2, ledger.deleteAllWallets(), "Delete all count");
+        check(ledger.getWallets().isEmpty(), "All wallets deleted");
     }
 
     private static BigDecimal money(String value) { return new BigDecimal(value).setScale(2, java.math.RoundingMode.UNNECESSARY); }

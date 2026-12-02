@@ -3,6 +3,7 @@ import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
+import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Scanner;
 import java.util.UUID;
@@ -70,8 +71,9 @@ public final class Main {
                             ledger.setSavingsGoal(wallet, name, amount(scanner));
                             System.out.println("Savings goal saved.");
                         }
+                        case "8" -> deletionMode(scanner, ledger);
                         case "0" -> running = false;
-                        default -> System.out.println("Choose a menu option from 0 to 7.");
+                        default -> System.out.println("Choose a menu option from 0 to 8.");
                     }
                 } catch (IllegalArgumentException | DateTimeParseException e) {
                     ConsoleUI.notice("Oops! " + e.getMessage());
@@ -86,6 +88,89 @@ public final class Main {
             System.err.println("Bursa stopped. Any existing data file was preserved.");
             System.exit(1);
         }
+    }
+
+    /** Submenu for removing wallets and other saved data. Every deletion asks for confirmation. */
+    private static void deletionMode(Scanner scanner, LedgerService ledger) {
+        ConsoleUI.deletionMenu();
+        switch (prompt(scanner, "  Choose what to delete > ")) {
+            case "1" -> {
+                Wallet wallet = ledger.getWallet(walletId(scanner, ledger));
+                ConsoleUI.notice("This deletes " + wallet.getName() + " (PHP " + wallet.getBalance() + "), its "
+                        + wallet.getHistory().size() + " journal entries, budgets, and savings goal.");
+                if (wallet.getBalance().signum() != 0) {
+                    ConsoleUI.notice("Its remaining balance will be discarded, not moved to another pouch.");
+                }
+                if (confirm(scanner, "DELETE")) {
+                    ledger.deleteWallet(wallet.getId());
+                    ConsoleUI.notice("Pouch tossed: " + wallet.getName());
+                }
+            }
+            case "2" -> {
+                Wallet wallet = ledger.getWallet(walletId(scanner, ledger));
+                List<Transaction> history = wallet.getHistory();
+                if (history.isEmpty()) throw new IllegalArgumentException(wallet.getName() + " has no journal entries.");
+                ConsoleUI.title("COIN JOURNAL / " + wallet.getName());
+                for (int i = 0; i < history.size(); i++) ConsoleUI.line("[" + (i + 1) + "] " + history.get(i));
+                ConsoleUI.border();
+                Transaction entry = history.get(index(prompt(scanner, "  Choose entry number > "), history.size()));
+                ConsoleUI.notice("The balance will be adjusted as if this entry never happened.");
+                if (entry.getTransferId() != null) {
+                    ConsoleUI.notice("The matching entry in the other pouch will also be deleted.");
+                }
+                if (confirm(scanner, "DELETE")) {
+                    ledger.deleteTransaction(wallet.getId(), entry.getId());
+                    ConsoleUI.notice("Page torn out. New balance: PHP " + wallet.getBalance());
+                }
+            }
+            case "3" -> {
+                Wallet wallet = ledger.getWallet(walletId(scanner, ledger));
+                if (wallet.getBudgets().isEmpty()) throw new IllegalArgumentException(wallet.getName() + " has no budgets.");
+                ConsoleUI.notice("Budgets: " + wallet.getBudgets().keySet().stream().sorted().map(YearMonth::toString)
+                        .collect(java.util.stream.Collectors.joining(", ")));
+                YearMonth month = YearMonth.parse(prompt(scanner, "Month to delete (YYYY-MM): "));
+                if (!wallet.getBudgets().containsKey(month)) throw new IllegalArgumentException("No budget set for " + month + ".");
+                if (confirm(scanner, "DELETE")) {
+                    ledger.deleteBudget(wallet.getId(), month);
+                    ConsoleUI.notice("Rations for " + month + " dropped.");
+                }
+            }
+            case "4" -> {
+                Wallet wallet = ledger.getWallet(walletId(scanner, ledger));
+                SavingsGoal goal = wallet.getSavingsGoal().orElseThrow(
+                        () -> new IllegalArgumentException(wallet.getName() + " has no savings goal."));
+                ConsoleUI.notice("Quest: " + goal.getName() + " (PHP " + goal.getTarget() + ")");
+                if (confirm(scanner, "DELETE")) {
+                    ledger.deleteSavingsGoal(wallet.getId());
+                    ConsoleUI.notice("Quest cleared. Your coins stay in the pouch.");
+                }
+            }
+            case "5" -> {
+                if (ledger.getWallets().isEmpty()) throw new IllegalArgumentException("The satchel is already empty.");
+                ConsoleUI.notice("This deletes ALL " + ledger.getWallets().size()
+                        + " pouches with their journals, budgets, and goals.");
+                if (confirm(scanner, "DELETE ALL")) {
+                    int count = ledger.deleteAllWallets();
+                    ConsoleUI.notice("Satchel burned. " + count + " pouches deleted. A fresh start!");
+                }
+            }
+            case "0" -> { }
+            default -> System.out.println("Choose a deletion option from 0 to 5.");
+        }
+    }
+
+    /** Requires the user to type an exact word, so a stray key press never deletes data. */
+    private static boolean confirm(Scanner scanner, String word) {
+        boolean confirmed = word.equals(prompt(scanner, "  Type " + word + " to confirm (anything else cancels) > "));
+        if (!confirmed) ConsoleUI.notice("Cancelled. Nothing was deleted.");
+        return confirmed;
+    }
+
+    private static int index(String selected, int size) {
+        if (!selected.matches("[0-9]+")) throw new IllegalArgumentException("Enter a listed number.");
+        int index = Integer.parseInt(selected) - 1;
+        if (index < 0 || index >= size) throw new IllegalArgumentException("Enter a listed number.");
+        return index;
     }
 
     private static String prompt(Scanner scanner, String text) {

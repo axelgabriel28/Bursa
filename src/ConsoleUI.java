@@ -58,10 +58,25 @@ public final class ConsoleUI {
         line("[5] Inspect pouch    Balance, budgets & history");
         line("[6] Monthly rations  Set a spending budget");
         line("[7] Quest board      Set a savings goal");
+        line("[8] Compost bin      Deletion mode: remove wallets & data");
         line("");
         line("[0] Save & rest      Save your progress and exit");
         border();
         System.out.println(tint("  Sprout says: Every little coin has a place.", "38;5;180"));
+    }
+
+    public static void deletionMenu() {
+        title("COMPOST BIN / DELETION MODE              [ CAREFUL! ]");
+        line("Deleted data cannot be recovered after you save & rest.");
+        line("");
+        line("[1] Toss a pouch       Delete a wallet and all its data");
+        line("[2] Tear a page        Delete a journal entry");
+        line("[3] Drop rations       Delete a monthly budget");
+        line("[4] Clear quest        Delete a savings goal");
+        line("[5] Burn the satchel   Delete ALL wallets and saved data");
+        line("");
+        line("[0] Back               Return to the village square");
+        border();
     }
 
     public static String bar(BigDecimal percentage) {
