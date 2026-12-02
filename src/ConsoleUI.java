@@ -57,7 +57,7 @@ public final class ConsoleUI {
         line("[4] Courier          Transfer between wallets");
         line("[5] Inspect pouch    Balance, budgets & history");
         line("[6] Monthly rations  Set a spending budget");
-        line("[7] Quest board      Set a savings goal");
+        line("[7] Quest board      Stack savings goals");
         line("[8] Harvest report   Monthly spending by category");
         line("[9] Manage           Fix entries, pouches, export, password");
         line("");

@@ -74,14 +74,32 @@ public final class LedgerTest {
         boundary.append(new Transaction(Instant.parse("2026-01-31T16:00:00Z"),
                 TransactionType.EXPENSE, money("1"), "Food", null, null));
         equal(money("1.00"), boundary.expensesFor(YearMonth.of(2026, 2), ledger.getZone()), "Local month boundary");
-        ledger.setSavingsGoal(savings.getId(), "Emergency fund", money("500"));
+        ledger.addSavingsGoal(savings.getId(), "Emergency fund", money("500"));
         ledger.transfer(personal.getId(), savings.getId(), money("250"));
-        SavingsGoal goal = savings.getSavingsGoal().orElseThrow();
-        equal(money("50.00"), goal.progressPercent(savings.getBalance()), "Goal progress");
+        SavingsGoal goal = savings.getSavingsGoals().get(0);
+        equal(money("50.00"), goal.progressPercent(savings.goalAllocations().get(0)), "Goal progress");
         ledger.transfer(personal.getId(), savings.getId(), money("250"));
-        check(goal.isReached(savings.getBalance()), "Goal reached");
+        check(goal.isReached(savings.goalAllocations().get(0)), "Goal reached");
         ledger.addTransaction(savings.getId(), TransactionType.EXPENSE, money("50"), "Emergency");
-        equal(money("90.00"), goal.progressPercent(savings.getBalance()), "Withdrawal reduces progress");
+        equal(money("90.00"), goal.progressPercent(savings.goalAllocations().get(0)), "Withdrawal reduces progress");
+
+        // Goal stack: the balance fills goals in order; reordering changes which fills first.
+        LedgerService stacked = new LedgerService(ledger.getZone());
+        Wallet jar = stacked.createWallet("Jar", WalletType.SAVINGS);
+        stacked.addTransaction(jar.getId(), TransactionType.INCOME, money("700"), "Allowance");
+        stacked.addSavingsGoal(jar.getId(), "Laptop", money("500"));
+        stacked.addSavingsGoal(jar.getId(), "Trip", money("1000"));
+        stacked.addSavingsGoal(jar.getId(), "Phone", money("300"));
+        equal(List.of(money("500.00"), money("200.00"), money("0.00")), jar.goalAllocations(), "Fill in order");
+        stacked.moveSavingsGoal(jar.getId(), 2, 0);
+        equal(List.of("Phone", "Laptop", "Trip"), jar.getSavingsGoals().stream().map(SavingsGoal::getName).toList(), "Move to top");
+        equal(List.of(money("300.00"), money("400.00"), money("0.00")), jar.goalAllocations(), "Reorder changes fill");
+        equal("Laptop", stacked.removeSavingsGoal(jar.getId(), 1).getName(), "Remove returns goal");
+        equal(List.of(money("300.00"), money("400.00")), jar.goalAllocations(), "Leftover flows to next goal");
+        check(Main.goalLines(jar).get(0).startsWith("[1] Phone: 300.00 / 300.00 [") && Main.goalLines(jar).get(0).endsWith("reached"),
+                "Goal line: " + Main.goalLines(jar).get(0));
+        invalid(() -> stacked.removeSavingsGoal(jar.getId(), 5));
+        invalid(() -> stacked.moveSavingsGoal(jar.getId(), 0, 2));
 
         // Input limits.
         equal(money("1000.00"), Money.parse("1,000"), "Commas accepted");
@@ -150,7 +168,7 @@ public final class LedgerTest {
                 equal(personal.getBalance(), restored.getWallet(personal.getId()).getBalance(), "Balance round trip");
                 equal(transferId, restored.getWallet(organization.getId()).getHistory().get(0).getTransferId(), "History round trip");
                 equal(money("100.00"), restored.getWallet(personal.getId()).getBudgets().get(month).getLimit(), "Budget round trip");
-                equal("Emergency fund", restored.getWallet(savings.getId()).getSavingsGoal().orElseThrow().getName(), "Goal round trip");
+                equal("Emergency fund", restored.getWallet(savings.getId()).getSavingsGoals().get(0).getName(), "Goal round trip");
                 equal(ledger.getZone(), restored.getZone(), "Zone round trip");
                 check(!storage.fileIsEncrypted() && !storage.hasPassword(), "Plain by default");
                 invalid(() -> { try { storage.setPassword("short".toCharArray()); } catch (IOException e) { throw new AssertionError(e); } });

@@ -83,12 +83,7 @@ public final class Main {
                             ledger.setBudget(wallet, month, amount(scanner));
                             System.out.println("Budget saved. Limits track spending and do not block expenses.");
                         }
-                        case "7" -> {
-                            UUID wallet = walletId(scanner, ledger);
-                            String name = prompt(scanner, "Goal name: ");
-                            ledger.setSavingsGoal(wallet, name, amount(scanner));
-                            System.out.println("Savings goal saved.");
-                        }
+                        case "7" -> questBoard(scanner, ledger, walletId(scanner, ledger));
                         case "8" -> {
                             Wallet wallet = ledger.getWallet(walletId(scanner, ledger));
                             report(wallet, month(scanner, ledger.getZone()), ledger);
@@ -431,6 +426,64 @@ public final class Main {
         ConsoleUI.border();
     }
 
+    /** Shows a pouch's goal stack and adds, removes, or moves one goal. */
+    private static void questBoard(Scanner scanner, LedgerService ledger, UUID walletId) {
+        Wallet wallet = ledger.getWallet(walletId);
+        List<SavingsGoal> goals = wallet.getSavingsGoals();
+        ConsoleUI.title("QUEST BOARD / " + wallet.getName());
+        ConsoleUI.line("Balance PHP " + wallet.getBalance() + " fills quest 1 first, then the next.");
+        if (goals.isEmpty()) ConsoleUI.line("No quests yet.");
+        List<BigDecimal> shares = wallet.goalAllocations();
+        for (int i = 0; i < goals.size(); i++) { // No bar here: it would overflow the 62-column box.
+            SavingsGoal goal = goals.get(i);
+            ConsoleUI.line("[" + (i + 1) + "] " + goal.getName() + ": " + shares.get(i) + " / " + goal.getTarget()
+                    + " (" + goal.progressPercent(shares.get(i)) + "%)" + (goal.isReached(shares.get(i)) ? " reached" : ""));
+        }
+        ConsoleUI.line("");
+        ConsoleUI.line("[1] Add a quest  [2] Remove a quest  [3] Move a quest  [0] Back");
+        ConsoleUI.border();
+        switch (prompt(scanner, "  Quest choice > ")) {
+            case "1" -> {
+                String name = prompt(scanner, "Goal name: ");
+                ledger.addSavingsGoal(walletId, name, amount(scanner));
+                ConsoleUI.notice("Quest added as number " + (goals.size() + 1) + ".");
+            }
+            case "2" -> {
+                if (goals.isEmpty()) throw new IllegalArgumentException("This pouch has no quests.");
+                int index = choose(prompt(scanner, "  Quest number to remove > "), goals.size());
+                if (!confirm(scanner, "Are you sure you want to remove " + goals.get(index).getName() + "?")) {
+                    cancelled();
+                    return;
+                }
+                ledger.removeSavingsGoal(walletId, index);
+                ConsoleUI.notice("Quest removed.");
+            }
+            case "3" -> {
+                if (goals.size() < 2) throw new IllegalArgumentException("Add at least two quests to reorder them.");
+                int from = choose(prompt(scanner, "  Quest number to move > "), goals.size());
+                int to = choose(prompt(scanner, "  New position (1-" + goals.size() + ") > "), goals.size());
+                ledger.moveSavingsGoal(walletId, from, to);
+                ConsoleUI.notice(goals.get(from).getName() + " is now quest " + (to + 1) + ".");
+            }
+            case "0" -> { }
+            default -> throw new IllegalArgumentException("Choose a quest option from 0 to 3.");
+        }
+    }
+
+    /** One line per goal: its share of the balance, target, progress bar, and whether it is reached. */
+    static List<String> goalLines(Wallet wallet) {
+        List<SavingsGoal> goals = wallet.getSavingsGoals();
+        List<BigDecimal> shares = wallet.goalAllocations();
+        List<String> lines = new java.util.ArrayList<>();
+        for (int i = 0; i < goals.size(); i++) {
+            SavingsGoal goal = goals.get(i);
+            BigDecimal share = shares.get(i);
+            lines.add("[" + (i + 1) + "] " + goal.getName() + ": " + share + " / " + goal.getTarget() + " "
+                    + ConsoleUI.bar(goal.progressPercent(share)) + (goal.isReached(share) ? " reached" : ""));
+        }
+        return lines;
+    }
+
     private static void details(Wallet wallet, LedgerService ledger) {
         ConsoleUI.title("POUCH INSPECTION / " + wallet.getName());
         System.out.println(wallet.getName() + " (" + wallet.getType() + ") | PHP " + wallet.getBalance());
@@ -440,11 +493,7 @@ public final class Main {
             System.out.println("Budget " + budget.getMonth() + ": spent " + spent + " / "
                     + budget.getLimit() + ", remaining " + budget.remaining(spent));
         });
-        wallet.getSavingsGoal().ifPresent(goal -> System.out.println("Quest: " + goal.getName()
-                + ": " + wallet.getBalance() + " / " + goal.getTarget()
-                + " (" + goal.progressPercent(wallet.getBalance()) + "%)"
-                + (goal.isReached(wallet.getBalance()) ? " reached" : "")));
-        wallet.getSavingsGoal().ifPresent(goal -> ConsoleUI.notice(ConsoleUI.bar(goal.progressPercent(wallet.getBalance()))));
+        goalLines(wallet).forEach(System.out::println);
         ConsoleUI.notice("COIN JOURNAL");
         if (wallet.getHistory().isEmpty()) ConsoleUI.notice("No entries yet. Your story starts with a coin.");
         wallet.getHistory().forEach(t -> System.out.println(entry(t, ledger)));

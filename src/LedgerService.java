@@ -124,8 +124,19 @@ public final class LedgerService implements Serializable {
         getWallet(walletId).setBudget(new MonthlyBudget(month, limit));
     }
 
-    public synchronized void setSavingsGoal(UUID walletId, String name, BigDecimal target) {
-        getWallet(walletId).setSavingsGoal(new SavingsGoal(name, target));
+    /** Adds a goal to the end of the wallet's stack. */
+    public synchronized void addSavingsGoal(UUID walletId, String name, BigDecimal target) {
+        getWallet(walletId).addSavingsGoal(new SavingsGoal(name, target));
+    }
+
+    /** Index is 0-based; returns the removed goal. */
+    public synchronized SavingsGoal removeSavingsGoal(UUID walletId, int index) {
+        return getWallet(walletId).removeSavingsGoal(index);
+    }
+
+    /** Moves a goal to a new 0-based position, changing which goal the balance fills first. */
+    public synchronized void moveSavingsGoal(UUID walletId, int from, int to) {
+        getWallet(walletId).moveSavingsGoal(from, to);
     }
 
     private void requireUniqueName(String name, UUID except) {
