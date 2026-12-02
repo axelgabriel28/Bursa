@@ -19,40 +19,6 @@ When daily spending, organization funds, and savings share one balance, it is di
 
 Students, individuals managing several spending or savings balances, and small student organizations that need an offline record of funds.
 
-## Team members and roles
-
-| Member | Project role |
-| --- | --- |
-| Axel Gabriel | Java development |
-| Jhonrius Bolano | Requirements and user workflow (proposed) |
-| John Louis Aclan | Testing and demo preparation (proposed) |
-| Luis Andrei Cataoang | Documentation and UML (proposed) |
-
-## Technologies used
-
-- Java 17 and the Java standard library, with no external runtime dependencies.
-- `BigDecimal` for fixed-scale PHP amounts and `java.time` for timestamps and monthly budgets.
-- Java serialization and NIO file operations for local snapshots and session locking.
-
-## Project documents
-
-- [Project proposal](docs/Project-Proposal.pdf)
-- [UML class diagram](docs/UML-Diagram.png)
-
-## Instructions for running the program
-
-Install JDK 17 or newer and make sure both `java -version` and `javac -version` report version 17 or newer. Bursa uses the Java standard library and stores its data locally.
-
-From the repository root in PowerShell, run:
-
-```powershell
-$sources = (Get-ChildItem -LiteralPath src -Filter '*.java').FullName
-javac --release 17 -d out $sources
-java -cp out Main
-```
-
-Bursa uses `bursa.dat` in the working directory by default. To open or create a different ledger, run `java -cp out Main "my-ledger.dat"`.
-
 ## Main features
 
 | Option | What it does |
@@ -74,6 +40,64 @@ Create a wallet with **2**, then use **3** to record its starting funds as `INCO
 - **Savings goals.** Each wallet has one active goal. Progress uses the current wallet balance and is displayed up to 100%. An expense or outgoing transfer can reduce progress.
 - **Deletion mode.** Option **8** opens the *Compost bin*. Every deletion asks you to type `DELETE` (or `DELETE ALL` to wipe every wallet). Anything else cancels. Deleting a wallet discards its balance, history, budgets, and goal. Other wallets keep their side of past transfers. Deleting a journal entry reverses its effect on the balance. A transfer is deleted from both wallets, and Bursa rejects a deletion that would make a balance negative. Deletions become permanent when Bursa saves on exit.
 - **Local storage.** Bursa loads the ledger on startup and saves on normal exit or end-of-input. `StorageManager` locks the data file for the session through a companion lock file, then saves by atomically replacing the previous snapshot. A corrupt or incompatible file stops startup and is preserved. The snapshot is unencrypted.
+
+## Technologies used
+
+- Java 17 and the Java standard library, with no external runtime dependencies.
+- `BigDecimal` for fixed-scale PHP amounts and `java.time` for timestamps and monthly budgets.
+- Java serialization and NIO file operations for local snapshots and session locking.
+
+## Team members and roles
+
+| Member | Project role |
+| --- | --- |
+| Axel Gabriel | Java development |
+| Jhonrius Bolano | Requirements and user workflow (proposed) |
+| John Louis Aclan | Testing and demo preparation (proposed) |
+| Luis Andrei Cataoang | Documentation and UML (proposed) |
+
+## OOP concepts demonstrated
+
+### Encapsulation
+
+[Wallet.java](src/Wallet.java) keeps the balance, history, budgets, and savings goal in private fields. `getHistory()` and `getBudgets()` return unmodifiable snapshots, so callers cannot edit those collections directly. In the normal program flow, [LedgerService.java](src/LedgerService.java) validates operations before calling the wallet's package-private methods. For example, `transfer()` checks both wallets and the available funds before it records either entry.
+
+### Abstraction
+
+[LedgerStorage.java](src/LedgerStorage.java) defines the persistence operations `load()`, `save()`, and `close()`. Code that uses this interface can work with a ledger without handling file locks, Java serialization, or snapshot replacement. [StorageManager.java](src/StorageManager.java) handles those details. The console follows the same principle when it calls `LedgerService.transfer()` to move funds through one operation.
+
+### Inheritance
+
+`LedgerStorage` uses `extends AutoCloseable` to inherit Java's resource-closing contract. `StorageManager` implements that interface and supplies `close()`, which releases the session lock and closes its file channel. [Main.java](src/Main.java) uses try-with-resources so Java calls `close()` when the session ends. The four wallet categories are values of the [WalletType.java](src/WalletType.java) enum and share the same `Wallet` class.
+
+### Polymorphism
+
+An interface reference such as `LedgerStorage storage = new StorageManager(file)` can call `storage.save(ledger)`, and Java dispatches the call to the `StorageManager` implementation. Bursa also uses method overriding in [Transaction.java](src/Transaction.java). When `Main` prints a transaction through `System.out::println`, Java uses `Transaction.toString()` to show the timestamp, type, amount, category, and any transfer references.
+
+## Source layout
+
+| Source | Responsibility |
+| --- | --- |
+| [Main.java](src/Main.java), [ConsoleUI.java](src/ConsoleUI.java) | Read input, display the themed menu, and present wallet details. |
+| [LedgerService.java](src/LedgerService.java) | Create wallets and validate transactions, transfers, budgets, and goals. |
+| [Wallet.java](src/Wallet.java), [WalletType.java](src/WalletType.java) | Track each wallet's identity, category, balance, history, budget limits, and goal. |
+| [Transaction.java](src/Transaction.java), [TransactionType.java](src/TransactionType.java), [Money.java](src/Money.java) | Represent ledger entries and validate monetary amounts. |
+| [MonthlyBudget.java](src/MonthlyBudget.java), [SavingsGoal.java](src/SavingsGoal.java) | Calculate the remaining budget and progress toward a savings target. |
+| [LedgerStorage.java](src/LedgerStorage.java), [StorageManager.java](src/StorageManager.java) | Define the persistence contract and implement local file storage. |
+
+## Instructions for running the program
+
+Install JDK 17 or newer and make sure both `java -version` and `javac -version` report version 17 or newer. Bursa uses the Java standard library and stores its data locally.
+
+From the repository root in PowerShell, run:
+
+```powershell
+$sources = (Get-ChildItem -LiteralPath src -Filter '*.java').FullName
+javac --release 17 -d out $sources
+java -cp out Main
+```
+
+Bursa uses `bursa.dat` in the working directory by default. To open or create a different ledger, run `java -cp out Main "my-ledger.dat"`.
 
 ## Sample console demo
 
@@ -108,6 +132,16 @@ $demoInput | java -cp out Main $demoFile
 
 To reopen the saved demo, run `java -cp out Main $demoFile` in the same PowerShell session.
 
+## Run the regression checks
+
+```powershell
+$sources = (Get-ChildItem -LiteralPath src -Filter '*.java').FullName
+javac --release 17 -Xlint:all -d out $sources
+java -cp out LedgerTest
+```
+
+[LedgerTest.java](src/LedgerTest.java) checks wallet balances, linked transfers, rejected transactions, monthly budget boundaries, savings progress, deletion mode, and storage behavior.
+
 ## Sample screenshots
 
 The images show console output captured from the demo using example data.
@@ -120,54 +154,21 @@ The images show console output captured from the demo using example data.
 
 ![Bursa wallet inspection showing the daily spending budget and emergency fund savings progress](screenshots/Wallet-Inspection.png)
 
-## OOP concepts demonstrated
+## Project documents
 
-### Encapsulation
-
-[Wallet.java](src/Wallet.java) keeps the balance, history, budgets, and savings goal in private fields. `getHistory()` and `getBudgets()` return unmodifiable snapshots, so callers cannot edit those collections directly. In the normal program flow, [LedgerService.java](src/LedgerService.java) validates operations before calling the wallet's package-private methods. For example, `transfer()` checks both wallets and the available funds before it records either entry.
-
-### Abstraction
-
-[LedgerStorage.java](src/LedgerStorage.java) defines the persistence operations `load()`, `save()`, and `close()`. Code that uses this interface can work with a ledger without handling file locks, Java serialization, or snapshot replacement. [StorageManager.java](src/StorageManager.java) handles those details. The console follows the same principle when it calls `LedgerService.transfer()` to move funds through one operation.
-
-### Inheritance
-
-`LedgerStorage` uses `extends AutoCloseable` to inherit Java's resource-closing contract. `StorageManager` implements that interface and supplies `close()`, which releases the session lock and closes its file channel. [Main.java](src/Main.java) uses try-with-resources so Java calls `close()` when the session ends. The four wallet categories are values of the [WalletType.java](src/WalletType.java) enum and share the same `Wallet` class.
-
-### Polymorphism
-
-An interface reference such as `LedgerStorage storage = new StorageManager(file)` can call `storage.save(ledger)`, and Java dispatches the call to the `StorageManager` implementation. Bursa also uses method overriding in [Transaction.java](src/Transaction.java). When `Main` prints a transaction through `System.out::println`, Java uses `Transaction.toString()` to show the timestamp, type, amount, category, and any transfer references.
-
-## Source layout
-
-| Source | Responsibility |
-| --- | --- |
-| [Main.java](src/Main.java), [ConsoleUI.java](src/ConsoleUI.java) | Read input, display the themed menu, and present wallet details. |
-| [LedgerService.java](src/LedgerService.java) | Create wallets and validate transactions, transfers, budgets, and goals. |
-| [Wallet.java](src/Wallet.java), [WalletType.java](src/WalletType.java) | Track each wallet's identity, category, balance, history, budget limits, and goal. |
-| [Transaction.java](src/Transaction.java), [TransactionType.java](src/TransactionType.java), [Money.java](src/Money.java) | Represent ledger entries and validate monetary amounts. |
-| [MonthlyBudget.java](src/MonthlyBudget.java), [SavingsGoal.java](src/SavingsGoal.java) | Calculate the remaining budget and progress toward a savings target. |
-| [LedgerStorage.java](src/LedgerStorage.java), [StorageManager.java](src/StorageManager.java) | Define the persistence contract and implement local file storage. |
-
-## Run the regression checks
-
-```powershell
-$sources = (Get-ChildItem -LiteralPath src -Filter '*.java').FullName
-javac --release 17 -Xlint:all -d out $sources
-java -cp out LedgerTest
-```
-
-[LedgerTest.java](src/LedgerTest.java) checks wallet balances, linked transfers, rejected transactions, monthly budget boundaries, savings progress, deletion mode, and storage behavior.
+- [Project proposal](docs/Project-Proposal.pdf)
+- [UML class diagram](docs/UML-Diagram.png)
 
 ## Known limitations
 
 - Bursa handles Philippine pesos and stores data on one device. The snapshot is unencrypted and only one session can open a ledger file at a time.
 - Budget limits are advisory. Each wallet can hold one active savings goal.
-- The console has no commands for editing or deleting recorded transactions, undoing transfers, or exporting data.
+- Deleting a journal entry removes it permanently rather than recording a reversal, so no audit trail remains. Deleting a wallet leaves other wallets' transfer entries pointing to a wallet ID that no longer exists.
+- The console cannot edit recorded transactions or export data.
 
 ## Future improvements
 
-- Add a transaction reversal workflow that preserves the audit trail and keeps paired transfers consistent.
+- Add a transaction reversal workflow that keeps an audit trail instead of permanently deleting entries.
 - Add CSV export and a user-controlled backup and restore workflow.
 - Add spending summaries by category and month.
 
