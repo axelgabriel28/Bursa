@@ -111,7 +111,12 @@ public final class Main {
                 List<Transaction> history = wallet.getHistory();
                 if (history.isEmpty()) throw new IllegalArgumentException(wallet.getName() + " has no journal entries.");
                 ConsoleUI.title("COIN JOURNAL / " + wallet.getName());
-                for (int i = 0; i < history.size(); i++) ConsoleUI.line("[" + (i + 1) + "] " + history.get(i));
+                java.time.format.DateTimeFormatter when = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+                for (int i = 0; i < history.size(); i++) {
+                    Transaction t = history.get(i);
+                    ConsoleUI.line("[" + (i + 1) + "] " + when.format(t.getTimestamp().atZone(ledger.getZone()))
+                            + " | " + t.getType() + " | " + t.getAmount() + " | " + t.getCategory());
+                }
                 ConsoleUI.border();
                 Transaction entry = history.get(index(prompt(scanner, "  Choose entry number > "), history.size()));
                 ConsoleUI.notice("The balance will be adjusted as if this entry never happened.");
