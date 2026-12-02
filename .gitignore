@@ -3,3 +3,4 @@
 *.dat.lock
 bursa-*.tmp
 /out/
+*.csv

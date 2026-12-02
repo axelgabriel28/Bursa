@@ -13,7 +13,7 @@ import java.util.UUID;
 public final class Wallet implements Serializable {
     private static final long serialVersionUID = 1L;
     private final UUID id = UUID.randomUUID();
-    private final String name;
+    private String name;
     private final WalletType type;
     private BigDecimal balance = new BigDecimal("0.00");
     private final ArrayList<Transaction> history = new ArrayList<>();
@@ -21,9 +21,13 @@ public final class Wallet implements Serializable {
     private SavingsGoal savingsGoal;
 
     Wallet(String name, WalletType type) {
-        if (name == null || name.isBlank()) throw new IllegalArgumentException("Wallet name is required.");
-        this.name = name.trim();
+        rename(name);
         this.type = Objects.requireNonNull(type);
+    }
+
+    void rename(String newName) {
+        if (newName == null || newName.isBlank()) throw new IllegalArgumentException("Wallet name is required.");
+        name = newName.trim();
     }
 
     public UUID getId() { return id; }
@@ -40,9 +44,26 @@ public final class Wallet implements Serializable {
                 .map(Transaction::getAmount).reduce(new BigDecimal("0.00"), BigDecimal::add);
     }
 
+    /** Expense totals per category for one month, sorted by category name. */
+    public Map<String, BigDecimal> expensesByCategory(YearMonth month, ZoneId zone) {
+        Map<String, BigDecimal> totals = new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        history.stream().filter(t -> t.getType() == TransactionType.EXPENSE)
+                .filter(t -> YearMonth.from(t.getTimestamp().atZone(zone)).equals(month))
+                .forEach(t -> totals.merge(t.getCategory(), t.getAmount(), BigDecimal::add));
+        return totals;
+    }
+
+    /** Keeps history in date order; backdated entries slot in after same-time entries. */
     void append(Transaction transaction) {
         balance = balance.add(transaction.signedAmount());
-        history.add(transaction);
+        int index = history.size();
+        while (index > 0 && history.get(index - 1).getTimestamp().isAfter(transaction.getTimestamp())) index--;
+        history.add(index, transaction);
+    }
+
+    void remove(Transaction transaction) {
+        if (!history.remove(transaction)) throw new IllegalArgumentException("Entry not found.");
+        balance = balance.subtract(transaction.signedAmount());
     }
 
     void setBudget(MonthlyBudget budget) { budgets.put(budget.getMonth(), budget); }

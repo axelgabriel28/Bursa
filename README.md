@@ -41,7 +41,11 @@ Students, individuals managing several spending or savings balances, and small s
 
 ## Instructions for running the program
 
-Install JDK 17 or newer and make sure both `java -version` and `javac -version` report version 17 or newer. Bursa uses the Java standard library and stores its data locally.
+Install JDK 17 or newer. Bursa uses the Java standard library and stores its data locally.
+
+The simplest way to run it is `.un.ps1` (or `.un.ps1 "my-ledger.dat"`). The script compiles the sources and runs them with the `java` that belongs to the same JDK as `javac`, and stops with a clear message if that JDK is older than 17. This matters when an older Java, such as Java 8, comes first on `PATH`: plain `java` then fails with `UnsupportedClassVersionError`.
+
+To compile and run by hand, make sure both `java -version` and `javac -version` report version 17 or newer.
 
 From the repository root in PowerShell, run:
 
@@ -64,14 +68,21 @@ Bursa uses `bursa.dat` in the working directory by default. To open or create a 
 | **5** | View a wallet's balance, transaction history, budgets, and savings goal. |
 | **6** | Set or replace a spending limit for a month in `YYYY-MM` format. |
 | **7** | Set or replace a wallet's savings goal. |
-| **0** | Save the ledger and exit. |
+| **8** | Show a wallet's expenses for a month, grouped by category. |
+| **9** | Manage: remove an entry, rename or delete a pouch, export to CSV, set/change/remove the password. |
+| **0** | Save the ledger and exit. Every change is also saved automatically. |
 
 Create a wallet with **2**, then use **3** to record its starting funds as `INCOME`. New wallets start at PHP 0.00. When prompted for a wallet, enter its displayed number or its UUID. Set the `NO_COLOR` environment variable to disable console colors.
 
-- **Amounts and transfers.** Enter positive amounts with up to two decimal places. Bursa uses `BigDecimal` for exact decimal arithmetic and rejects expenses or transfers that would overdraw a wallet. A transfer creates an outgoing and an incoming entry with the same transfer ID, amount, and timestamp.
+- **Amounts and transfers.** Enter positive amounts with up to two decimal places; commas such as `1,000` are accepted. An invalid amount, type (`I`/`E`), or month is asked again instead of cancelling the action. A blank month means the current month. Amounts above PHP 999,999,999.99 and scientific notation such as `1E+3` are rejected. Entries and transfers ask for an optional date (`YYYY-MM-DD`, blank = now); a past date is stamped at 12:00 local time so it counts in the right month, and future dates are refused. Bursa uses `BigDecimal` for exact decimal arithmetic and rejects expenses or transfers that would overdraw a wallet. A transfer creates an outgoing and an incoming entry with the same transfer ID, amount, and timestamp.
+- **Coin journal.** Each entry shows the local date and time, a signed amount, and its category, or the other wallet's name for transfers. Entries are kept in date order.
+- **Corrections.** **9 > Remove an entry** deletes a mistaken entry after confirmation. Removing one side of a transfer removes both sides. Removal is refused if it would leave a wallet below zero, for example removing income that was already spent.
+- **Pouches.** Names must be unique, ignoring capitals. **9 > Rename** changes a name. **9 > Delete** first offers to move the remaining balance to another pouch; otherwise it warns that the balance leaves the treasury and asks for confirmation. Other pouches' transfer lines keep the deleted pouch's name, shown as `Name (deleted)`.
 - **Monthly budgets.** Only expenses count toward the limit. Bursa groups them by month using the ledger's `Asia/Manila` time zone by default. A negative remaining amount shows overspending. The limit is advisory.
 - **Savings goals.** Each wallet has one active goal. Progress uses the current wallet balance and is displayed up to 100%. An expense or outgoing transfer can reduce progress.
-- **Local storage.** Bursa loads the ledger on startup and saves on normal exit or end-of-input. `StorageManager` locks the data file for the session through a companion lock file, then saves by atomically replacing the previous snapshot. A corrupt or incompatible file stops startup and is preserved. The snapshot is unencrypted.
+- **Local storage.** Bursa loads the ledger on startup and saves after every change, on normal exit, and at end-of-input. If a save fails, the change stays in memory and Bursa retries after the next action; on exit it offers to retry or to quit without saving after confirmation. `StorageManager` locks the data file for the session through a companion lock file, then saves by atomically replacing the previous snapshot. A corrupt or incompatible file stops startup and is preserved.
+- **Password.** Ledgers are unencrypted by default. **9 > Set password** (at least 8 characters, typed twice, hidden on a real terminal) encrypts the file with AES-256-GCM using a PBKDF2 key; Bursa then asks for the password on startup and exits after 5 wrong attempts without touching the file. **There is no password recovery: a forgotten password means the ledger cannot be opened.** The password can be changed or removed with the current one.
+- **CSV export.** **9 > Export to CSV** writes `bursa-export-YYYYMMDD-HHmm.csv` next to the data file with every entry of every pouch. The export is **not encrypted**, and `*.csv` is git-ignored. It is a recovery path if a future code change makes the `.dat` format unreadable.
 
 ## Sample console demo
 
@@ -84,9 +95,9 @@ $month = [DateTime]::UtcNow.AddHours(8).ToString('yyyy-MM') # Current month in M
 $demoInput = @(
     '2', 'Daily spending', '1'           # Create wallet 1 (Personal)
     '2', 'Emergency fund', '3'           # Create wallet 2 (Savings)
-    '3', '1', 'INCOME', '1000', 'Salary' # Record income in wallet 1
-    '3', '1', 'EXPENSE', '125.50', 'Food'
-    '4', '1', '2', '250'                 # Transfer from wallet 1 to wallet 2
+    '3', '1', 'INCOME', '1000', 'Salary', ''  # Record income in wallet 1 (blank date = now)
+    '3', '1', 'EXPENSE', '125.50', 'Food', ''
+    '4', '1', '2', '250', ''                  # Transfer from wallet 1 to wallet 2
     '6', '1', $month, '300'              # Set wallet 1's monthly budget
     '7', '2', 'Emergency fund', '500'    # Set wallet 2's savings goal
     '5', '1'                            # Inspect wallet 1

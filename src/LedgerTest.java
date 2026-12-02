@@ -33,6 +33,18 @@ public final class LedgerTest {
         equal(TransactionType.TRANSFER_OUT, debit.getType(), "Debit direction");
         equal(TransactionType.TRANSFER_IN, credit.getType(), "Credit direction");
 
+        String line = Main.entry(debit, ledger);
+        check(line.contains("-200.00") && line.endsWith("Transfer to Club"), "Readable transfer line: " + line);
+        LedgerService report = new LedgerService(ledger.getZone());
+        Wallet spender = report.createWallet("Report", WalletType.PERSONAL);
+        report.addTransaction(spender.getId(), TransactionType.INCOME, money("50"), "Salary");
+        report.addTransaction(spender.getId(), TransactionType.EXPENSE, money("10"), "Food");
+        report.addTransaction(spender.getId(), TransactionType.EXPENSE, money("4.50"), "food");
+        YearMonth now = YearMonth.now(report.getZone());
+        equal(java.util.Map.of("Food", money("14.50")),
+                spender.expensesByCategory(now, report.getZone()), "Category totals merge case-insensitively");
+        check(spender.expensesByCategory(now.minusMonths(1), report.getZone()).isEmpty(), "Other month empty");
+
         List<Transaction> before = personal.getHistory();
         invalid(() -> ledger.transfer(personal.getId(), organization.getId(), money("10000")));
         invalid(() -> ledger.transfer(personal.getId(), personal.getId(), money("1")));
@@ -71,6 +83,55 @@ public final class LedgerTest {
         ledger.addTransaction(savings.getId(), TransactionType.EXPENSE, money("50"), "Emergency");
         equal(money("90.00"), goal.progressPercent(savings.getBalance()), "Withdrawal reduces progress");
 
+        // Input limits.
+        equal(money("1000.00"), Money.parse("1,000"), "Commas accepted");
+        for (String value : List.of("1E+3", "1e3", "abc", "-5", "1000000000", "1.001", "")) {
+            invalid(() -> Money.parse(value));
+        }
+        invalid(() -> ledger.setBudget(personal.getId(), month, money("1000000000")));
+
+        // Unique names, rename, delete with readable leftovers.
+        LedgerService fixes = new LedgerService(ledger.getZone());
+        Wallet a = fixes.createWallet("Cash", WalletType.PERSONAL);
+        Wallet b = fixes.createWallet("Club", WalletType.ORGANIZATION);
+        invalid(() -> fixes.createWallet(" cash ", WalletType.SAVINGS));
+        invalid(() -> fixes.renameWallet(b.getId(), "CASH"));
+        fixes.renameWallet(b.getId(), "Club Fund");
+        equal("Club Fund", b.getName(), "Rename");
+        fixes.addTransaction(a.getId(), TransactionType.INCOME, money("100"), "Salary");
+        fixes.addTransaction(a.getId(), TransactionType.EXPENSE, money("30"), "Food");
+        UUID moved = fixes.transfer(a.getId(), b.getId(), money("50"));
+
+        // Backdated entries are sorted into history; future dates are refused.
+        Instant lastWeek = Instant.now().minus(java.time.Duration.ofDays(7));
+        Transaction old = fixes.addTransaction(a.getId(), TransactionType.INCOME, money("5"), "Gift", lastWeek);
+        equal(old, a.getHistory().get(0), "Backdated entry sorted first");
+        invalid(() -> fixes.addTransaction(a.getId(), TransactionType.INCOME, money("1"), "Later",
+                Instant.now().plus(java.time.Duration.ofDays(1))));
+
+        // Removing entries: income already spent cannot go; a transfer goes with both halves.
+        Transaction salary = a.getHistory().stream().filter(t -> t.getCategory().equals("Salary")).findFirst().orElseThrow();
+        invalid(() -> fixes.removeTransaction(a.getId(), salary.getId()));
+        Transaction out = a.getHistory().stream().filter(t -> moved.equals(t.getTransferId())).findFirst().orElseThrow();
+        fixes.removeTransaction(a.getId(), out.getId());
+        equal(money("75.00"), a.getBalance(), "Transfer removal restores source");
+        equal(money("0.00"), b.getBalance(), "Transfer removal clears destination");
+        equal(0, b.getHistory().size(), "Both transfer halves removed");
+        invalid(() -> fixes.removeTransaction(a.getId(), UUID.randomUUID()));
+
+        fixes.transfer(a.getId(), b.getId(), money("20"));
+        fixes.deleteWallet(b.getId());
+        equal(1, fixes.getWallets().size(), "Wallet deleted");
+        equal("Club Fund (deleted)", fixes.walletName(b.getId()), "Deleted name kept");
+        Transaction orphan = a.getHistory().get(a.getHistory().size() - 1);
+        check(Main.entry(orphan, fixes).endsWith("Transfer to Club Fund (deleted)"), "Orphan transfer line");
+        fixes.removeTransaction(a.getId(), orphan.getId());
+        equal(money("75.00"), a.getBalance(), "Surviving half removable");
+        check(Main.csv(fixes).startsWith("wallet,date,type,amount,category,transfer_id\nCash,"), "CSV header and rows");
+        Wallet tricky = fixes.createWallet("=cmd, \"x\"", WalletType.PERSONAL);
+        fixes.addTransaction(tricky.getId(), TransactionType.INCOME, money("1"), "+1");
+        check(Main.csv(fixes).contains("\"'=cmd, \"\"x\"\"\",") && Main.csv(fixes).contains(",'+1,"), "CSV escaping: " + Main.csv(fixes));
+
         Path directory = Files.createTempDirectory("bursa-test-");
         Path data = directory.resolve("ledger.dat");
         try {
@@ -91,6 +152,43 @@ public final class LedgerTest {
                 equal(money("100.00"), restored.getWallet(personal.getId()).getBudgets().get(month).getLimit(), "Budget round trip");
                 equal("Emergency fund", restored.getWallet(savings.getId()).getSavingsGoal().orElseThrow().getName(), "Goal round trip");
                 equal(ledger.getZone(), restored.getZone(), "Zone round trip");
+                check(!storage.fileIsEncrypted() && !storage.hasPassword(), "Plain by default");
+                invalid(() -> { try { storage.setPassword("short".toCharArray()); } catch (IOException e) { throw new AssertionError(e); } });
+                storage.setPassword("correct horse".toCharArray());
+                storage.save(restored);
+                check(storage.fileIsEncrypted(), "Encrypted after password set");
+                check(!new String(Files.readAllBytes(data), java.nio.charset.StandardCharsets.ISO_8859_1).contains("Emergency"),
+                        "Encrypted file hides wallet names");
+            }
+            try (StorageManager storage = new StorageManager(data)) {
+                try {
+                    storage.load("wrong password".toCharArray());
+                    throw new AssertionError("Wrong password should fail");
+                } catch (StorageManager.WrongPasswordException expected) { }
+                try {
+                    storage.load();
+                    throw new AssertionError("Missing password should fail");
+                } catch (StorageManager.WrongPasswordException expected) { }
+                LedgerService unlocked = storage.load("correct horse".toCharArray());
+                equal(4, unlocked.getWallets().size(), "Encrypted round trip");
+                check(storage.passwordMatches("correct horse".toCharArray()), "Password check");
+                check(!storage.passwordMatches("other password".toCharArray()), "Password mismatch");
+                storage.save(unlocked); // Stays encrypted with the loaded key.
+                check(storage.fileIsEncrypted(), "Still encrypted after re-save");
+                byte[] bytes = Files.readAllBytes(data);
+                bytes[bytes.length - 1] ^= 1;
+                Files.write(data, bytes);
+                try {
+                    storage.load("correct horse".toCharArray());
+                    throw new AssertionError("Tampered file should fail");
+                } catch (StorageManager.WrongPasswordException expected) { }
+                bytes[bytes.length - 1] ^= 1;
+                Files.write(data, bytes);
+                storage.load("correct horse".toCharArray());
+                storage.setPassword(null);
+                storage.save(unlocked);
+                check(!storage.fileIsEncrypted(), "Password removal saves plain");
+                equal(4, storage.load().getWallets().size(), "Plain again after removal");
             }
             Files.writeString(data, "damaged file");
             try (StorageManager storage = new StorageManager(data)) {

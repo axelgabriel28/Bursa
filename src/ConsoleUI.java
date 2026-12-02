@@ -40,7 +40,7 @@ public final class ConsoleUI {
         line("      .----- .     | Save coins. Grow dreams. |");
         line("     /  o  o  \\    |_________________________|");
         line("     \\   v   /     Your offline money village");
-        line("      '.___.'      PHP / local save / no internet");
+        line("      '.___.'");
         line("         v");
         border();
     }
@@ -58,8 +58,10 @@ public final class ConsoleUI {
         line("[5] Inspect pouch    Balance, budgets & history");
         line("[6] Monthly rations  Set a spending budget");
         line("[7] Quest board      Set a savings goal");
+        line("[8] Harvest report   Monthly spending by category");
+        line("[9] Manage           Fix entries, pouches, export, password");
         line("");
-        line("[0] Save & rest      Save your progress and exit");
+        line("[0] Rest             Save and exit (changes autosave)");
         border();
         System.out.println(tint("  Sprout says: Every little coin has a place.", "38;5;180"));
     }
