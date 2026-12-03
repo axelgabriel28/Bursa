@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <strong>An offline Java ledger for separate Philippine peso balances.</strong><br>
+  <strong>An offline Java ledger for separate peso balances.</strong><br>
   Open it as a turnip farm, or run it in the terminal.
 </p>
 
