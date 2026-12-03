@@ -28,8 +28,7 @@ public final class LedgerService implements Serializable {
 
     public synchronized void renameWallet(UUID walletId, String name) {
         Wallet wallet = getWallet(walletId);
-        if (name == null || name.isBlank()) throw new IllegalArgumentException("Wallet name is required.");
-        requireUniqueName(name.trim(), walletId);
+        requireUniqueName(Text.required(name, "Wallet name"), walletId);
         wallet.rename(name);
     }
 

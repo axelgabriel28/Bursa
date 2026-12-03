@@ -1,8 +1,10 @@
 import java.io.Console;
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -26,9 +28,9 @@ public final class Main {
     private Main() { }
 
     public static void main(String[] args) {
-        Path file = Path.of(args.length == 0 ? "bursa.dat" : args[0]);
-        try (StorageManager storage = new StorageManager(file);
-             Scanner scanner = new Scanner(System.in)) {
+        Console console = terminal(); // Its charset keeps typed letters such as n-tilde intact.
+        try (StorageManager storage = new StorageManager(Path.of(args.length == 0 ? "bursa.dat" : args[0]));
+             Scanner scanner = new Scanner(System.in, console == null ? Charset.defaultCharset() : console.charset())) {
             LedgerService ledger = open(storage, scanner);
             ConsoleUI.welcome();
             if (!storage.hasPassword()) ConsoleUI.notice("Tip: protect this ledger with [9] Manage > Set password.");
@@ -49,11 +51,11 @@ public final class Main {
                             ConsoleUI.border();
                             String selection = prompt(scanner, "  Pouch type > ").toUpperCase(Locale.ROOT);
                             WalletType type = switch (selection) {
-                                case "1" -> WalletType.PERSONAL;
-                                case "2" -> WalletType.ORGANIZATION;
-                                case "3" -> WalletType.SAVINGS;
-                                case "4" -> WalletType.E_WALLET;
-                                default -> WalletType.valueOf(selection);
+                                case "1", "PERSONAL" -> WalletType.PERSONAL;
+                                case "2", "ORGANIZATION" -> WalletType.ORGANIZATION;
+                                case "3", "SAVINGS" -> WalletType.SAVINGS;
+                                case "4", "E-WALLET", "E_WALLET" -> WalletType.E_WALLET;
+                                default -> throw new IllegalArgumentException("Choose a pouch type from 1 to 4.");
                             };
                             Wallet wallet = ledger.createWallet(name, type);
                             ConsoleUI.notice("New pouch ready: " + wallet.getName());
@@ -102,7 +104,7 @@ public final class Main {
             if (finalSave(storage, ledger, scanner)) {
                 ConsoleUI.notice("GAME SAVED. Your coins are tucked away. See you, sprout!");
             }
-        } catch (IOException e) {
+        } catch (IOException | InvalidPathException e) {
             System.err.println("Storage error: " + e.getMessage());
             System.err.println("Bursa stopped. Any existing data file was preserved.");
             System.exit(1);
@@ -367,11 +369,17 @@ public final class Main {
             String text = prompt(scanner, "Month (YYYY-MM, blank = this month): ");
             if (text.isEmpty()) return YearMonth.now(zone);
             try {
-                return YearMonth.parse(text);
+                return YearMonth.parse(unsigned(text));
             } catch (DateTimeParseException e) {
                 ConsoleUI.notice("Use the YYYY-MM format, for example 2026-12.");
             }
         }
+    }
+
+    /** Refuses a leading sign, because Java reads "-2026-11-28" as a year BC. */
+    static String unsigned(String date) {
+        if (date.matches("[+-].*")) throw new DateTimeParseException("Signed year", date, 0);
+        return date;
     }
 
     /** Optional entry date: blank or today = now; a past day is stamped at 12:00 local time. */
@@ -380,7 +388,7 @@ public final class Main {
             String text = prompt(scanner, "Date (YYYY-MM-DD, blank = now): ");
             if (text.isEmpty()) return Instant.now();
             try {
-                LocalDate date = LocalDate.parse(text);
+                LocalDate date = LocalDate.parse(unsigned(text));
                 LocalDate today = LocalDate.now(zone);
                 if (date.isAfter(today)) {
                     ConsoleUI.notice("Entries cannot be dated in the future.");
@@ -415,7 +423,7 @@ public final class Main {
     }
 
     private static int choose(String selected, int count) {
-        if (!selected.matches("[0-9]+")) throw new IllegalArgumentException("Enter a listed number.");
+        if (!selected.matches("[0-9]{1,9}")) throw new IllegalArgumentException("Enter a listed number.");
         int index = Integer.parseInt(selected) - 1;
         if (index < 0 || index >= count) throw new IllegalArgumentException("Enter a listed number.");
         return index;
@@ -426,7 +434,11 @@ public final class Main {
         listWallets(ledger);
         String selected = prompt(scanner, "  Choose pouch number > ");
         if (selected.matches("[0-9]+")) return ledger.getWallets().get(choose(selected, ledger.getWallets().size())).getId();
-        return UUID.fromString(selected);
+        try {
+            return UUID.fromString(selected);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("Enter a listed number.");
+        }
     }
 
     private static void listWallets(LedgerService ledger) {

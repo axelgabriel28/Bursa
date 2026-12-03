@@ -28,8 +28,7 @@ public final class Wallet implements Serializable {
     }
 
     void rename(String newName) {
-        if (newName == null || newName.isBlank()) throw new IllegalArgumentException("Wallet name is required.");
-        name = newName.trim();
+        name = Text.required(newName, "Wallet name");
     }
 
     public UUID getId() { return id; }

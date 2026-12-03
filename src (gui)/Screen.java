@@ -145,7 +145,7 @@ abstract class Screen extends JPanel {
         String text = field.getText().trim();
         if (text.isEmpty()) return Instant.now();
         try {
-            LocalDate date = LocalDate.parse(text);
+            LocalDate date = LocalDate.parse(Main.unsigned(text));
             return date.equals(LocalDate.now(game.ledger().getZone())) ? Instant.now()
                     : date.atTime(12, 0).atZone(game.ledger().getZone()).toInstant();
         } catch (DateTimeParseException e) {

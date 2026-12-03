@@ -22,12 +22,11 @@ final class Money {
         return result;
     }
 
-    /** Parses typed input: plain digits with optional commas, no scientific notation. */
+    /** Parses typed input: plain digits, commas only between thousands (so "99,50" is not read as 9950). */
     static BigDecimal parse(String text) {
-        String plain = text.replace(",", "");
-        if (!plain.matches("[0-9]+(\\.[0-9]+)?|\\.[0-9]+")) {
-            throw new IllegalArgumentException("Enter a number such as 250 or 99.50.");
+        if (!text.matches("([0-9]+|[1-9][0-9]{0,2}(,[0-9]{3})+)([.][0-9]+)?|[.][0-9]+")) {
+            throw new IllegalArgumentException("Enter a number such as 250, 99.50, or 1,000.");
         }
-        return positive(new BigDecimal(plain));
+        return positive(new BigDecimal(text.replace(",", "")));
     }
 }

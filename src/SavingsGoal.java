@@ -9,8 +9,7 @@ public final class SavingsGoal implements Serializable {
     private final BigDecimal target;
 
     public SavingsGoal(String name, BigDecimal target) {
-        if (name == null || name.isBlank()) throw new IllegalArgumentException("Goal name is required.");
-        this.name = name.trim();
+        this.name = Text.required(name, "Goal name");
         this.target = Money.positive(target);
     }
 

@@ -14,6 +14,7 @@ import java.awt.event.WindowEvent;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -80,7 +81,7 @@ public class BursaGui extends JPanel {
                     try { storage.close(); } catch (IOException ignored) { } // The lock ends with the process anyway.
                     System.exit(code);
                 }));
-            } catch (IOException e) {
+            } catch (IOException | InvalidPathException e) {
                 GameDialog.ask(null, "Storage error", e.getMessage(), null, "Close");
                 System.exit(1);
             }

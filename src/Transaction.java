@@ -21,10 +21,7 @@ public final class Transaction implements Serializable {
         this.timestamp = Objects.requireNonNull(timestamp);
         this.type = Objects.requireNonNull(type);
         this.amount = Money.positive(amount);
-        if (category == null || category.isBlank()) {
-            throw new IllegalArgumentException("Category is required.");
-        }
-        this.category = category.trim();
+        this.category = Text.required(category, "Category");
         boolean transfer = type == TransactionType.TRANSFER_IN || type == TransactionType.TRANSFER_OUT;
         if (transfer != (transferId != null && counterpartyWalletId != null)
                 || (!transfer && (transferId != null || counterpartyWalletId != null))) {

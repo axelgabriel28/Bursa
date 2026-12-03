@@ -120,6 +120,7 @@ public final class GuiTest {
                 .atZone(ledger.getZone()).toLocalDateTime(), "Past date is stamped at noon");
         for (String[] bad : new String[][] {
                 {"9999", "Food", ""}, {"1E+3", "Food", ""}, {"", "Food", ""}, {"1", " ", ""}, {"1", "Food", "yesterday"},
+                {"1,50", "Food", ""}, {"1", "\u00a0", ""}, {"1", "Food", "-2026-01-02"},
                 {"1", "Food", LocalDate.now(ledger.getZone()).plusDays(1).toString()}}) {
             entry(game, daily, "EXPENSE", bad[0], bad[1], bad[2]);
             check(!error(game).isEmpty(), "Refused entry explains itself: " + String.join("/", bad));

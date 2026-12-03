@@ -62,6 +62,7 @@ public final class StorageManager implements LedgerStorage {
 
     public StorageManager(Path file) throws IOException {
         this.file = file.toAbsolutePath().normalize();
+        if (this.file.getParent() == null) throw new IOException("Choose a file, not a drive: " + this.file);
         Files.createDirectories(this.file.getParent());
         lockChannel = FileChannel.open(this.file.resolveSibling(this.file.getFileName() + ".lock"),
                 StandardOpenOption.CREATE, StandardOpenOption.WRITE);

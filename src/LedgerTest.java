@@ -112,10 +112,24 @@ public final class LedgerTest {
 
         // Input limits.
         equal(money("1000.00"), Money.parse("1,000"), "Commas accepted");
-        for (String value : List.of("1E+3", "1e3", "abc", "-5", "1000000000", "1.001", "")) {
+        equal(money("1234567.50"), Money.parse("1,234,567.50"), "Grouped commas accepted");
+        for (String value : List.of("1E+3", "1e3", "abc", "-5", "1000000000", "1.001", "",
+                "99,50", "0,500", ",100", "1,,000", "1234,567", "$5", "5%")) {
             invalid(() -> Money.parse(value));
         }
         invalid(() -> ledger.setBudget(personal.getId(), month, money("1000000000")));
+
+        // Text limits: symbols and other alphabets are fine, invisible names and control characters are not.
+        LedgerService texts = new LedgerService(ledger.getZone());
+        String symbols = "Ni\u00f1o & Co. 100% #1 \u20b1 \ud83d\udc31";
+        Wallet named = texts.createWallet(symbols, WalletType.PERSONAL);
+        equal(symbols, named.getName(), "Symbols accepted");
+        for (String text : List.of("", " ", "\u00a0", "\u200b", "Red\u001b[31m", "A\tB", "A\u009bB")) {
+            invalid(() -> texts.createWallet(text, WalletType.PERSONAL));
+            invalid(() -> texts.renameWallet(named.getId(), text));
+            invalid(() -> texts.addTransaction(named.getId(), TransactionType.INCOME, money("1"), text));
+            invalid(() -> texts.addSavingsGoal(named.getId(), text, money("1")));
+        }
 
         // Unique names, rename, delete with readable leftovers.
         LedgerService fixes = new LedgerService(ledger.getZone());
@@ -218,6 +232,9 @@ public final class LedgerTest {
                 equal(4, storage.load().getWallets().size(), "Plain again after removal");
             }
             consoleRemovesBudget(data);
+            consoleExplainsBadInput(data);
+            consoleExplainsBadPath(data.getRoot().toString());
+            if (java.io.File.separatorChar == '\\') consoleExplainsBadPath("bad?.dat"); // A legal name elsewhere.
             Files.writeString(data, "damaged file");
             try (StorageManager storage = new StorageManager(data)) {
                 try {
@@ -252,6 +269,29 @@ public final class LedgerTest {
         equal(2, budgets(data, id).size(), "Cancelled removal keeps both budgets");
         console(data, "9", "7", "1", "1", "y", "0");
         equal(java.util.Set.of(first.plusMonths(1)), budgets(data, id).keySet(), "Console removes the chosen budget");
+    }
+
+    /** Wrong text, symbols, and numbers get a Bursa message, never raw Java text. Pouch 1 exists already. */
+    private static void consoleExplainsBadInput(Path data) {
+        String shown = console(data, "2", "Coins", "9", "2", "Coins", "e-wallet",
+                "5", "99999999999", "5", "abc", "5", "#!", "5", "",
+                "3", "1", "I", "1,50", "1", "Gift", "-2026-01-02", "+2026-01-02", "2026-01-02",
+                "6", "1", "-2026-03", "2026-03", "50", "5", "1", "0");
+        check(shown.contains("Choose a pouch type from 1 to 4.") && shown.contains("New pouch ready: Coins"), "Pouch type: " + shown);
+        equal(5, shown.split("Enter a listed number", -1).length, "Four refused pouch numbers");
+        equal(3, shown.split("Use the YYYY-MM-DD format", -1).length, "Two refused dates");
+        equal(2, shown.split("Use the YYYY-MM format", -1).length, "One refused month");
+        check(shown.contains("2026-01-02 12:00          +1.00  Gift") && shown.contains("Budget 2026-03:"), "Corrected input: " + shown);
+    }
+
+    /** Runs in its own process because a storage error ends the program. */
+    private static void consoleExplainsBadPath(String path) throws Exception {
+        Process bursa = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "-cp", System.getProperty("java.class.path"), "Main", path).redirectErrorStream(true).start();
+        bursa.getOutputStream().close();
+        String shown = new String(bursa.getInputStream().readAllBytes());
+        equal(1, bursa.waitFor(), "Bad path exit code");
+        check(shown.startsWith("Storage error: ") && !shown.contains("Exception"), "Bad path " + path + ": " + shown);
     }
 
     private static java.util.Map<YearMonth, MonthlyBudget> budgets(Path data, UUID wallet) throws IOException {
