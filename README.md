@@ -1,4 +1,11 @@
-# Bursa
+<h1 align="center">
+  <img src="docs/Banner.png" alt="Bursa: the little ledger adventure" width="100%">
+</h1>
+
+<p align="center">
+  <strong>An offline Java ledger for separate Philippine peso balances.</strong><br>
+  Open it as a turnip farm, or run it in the terminal.
+</p>
 
 ## Project description
 
