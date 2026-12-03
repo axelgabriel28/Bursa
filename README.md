@@ -101,7 +101,7 @@ Every pouch is a turnip plot on a farm. Click a plot to inspect it, or pick a pl
 | **3** | Journal | Record income or an expense. The form stays open for the next entry. |
 | **4** | Courier | Transfer funds between two pouches. |
 | **5** | Inspect | See a pouch's balance, current budget, goals reached, and history (newest first). Remove an entry, or rename or delete the pouch. |
-| **6** | Rations | Set or replace a spending limit for a month, and see every limit against the spending. |
+| **6** | Rations | Set, replace, or remove the spending limit for a month, and see every limit against the spending. |
 | **7** | Quests | Add, remove, or reorder a pouch's stacked savings goals. |
 | **8** | Harvest | Show a pouch's expenses for a month by category, largest first. |
 | **9** | Toolshed | Export to CSV, set, change, or remove the password, and turn animation and sound on or off. |
@@ -127,7 +127,7 @@ Number keys work whenever you are not typing in a field. **Esc** returns to the 
 | **6** | Set or replace a spending limit for a month in `YYYY-MM` format. |
 | **7** | Open a wallet's quest board: add, remove, or reorder its stacked savings goals. |
 | **8** | Show a wallet's expenses for a month, grouped by category. |
-| **9** | Manage: remove an entry, rename or delete a pouch, export to CSV, set/change/remove the password. |
+| **9** | Manage: remove an entry, rename or delete a pouch, delete a monthly budget, export to CSV, set/change/remove the password. |
 | **0** | Save the ledger and exit. Every change is also saved automatically. |
 
 Create a wallet with **2**, then use **3** to record its starting funds as `INCOME`. New wallets start at PHP 0.00. When prompted for a wallet, enter its displayed number or its UUID. Set the `NO_COLOR` environment variable to disable console colors.
@@ -140,7 +140,7 @@ Both interfaces use the same classes, so the same rules apply. Paths such as **9
 - **Coin journal.** Each entry shows the local date and time, a signed amount, and its category, or the other wallet's name for transfers. Entries are kept in date order.
 - **Corrections.** **9 > Remove an entry**, or **Remove entry** under **Inspect** in the GUI, deletes a mistaken entry after confirmation. Removing one side of a transfer removes both sides. Removal is refused if it would leave a wallet below zero, for example removing income that was already spent.
 - **Pouches.** Names must be unique, ignoring capitals. **9 > Rename** changes a name and **9 > Delete** removes a pouch; the GUI has both under **Inspect**. Deleting first offers to move the remaining balance to another pouch; otherwise it warns that the balance leaves the treasury and asks for confirmation. Other pouches' transfer lines keep the deleted pouch's name, shown as `Name (deleted)`.
-- **Monthly budgets.** Only expenses count toward the limit. Bursa groups them by month using the ledger's `Asia/Manila` time zone by default. The console shows overspending as a negative remaining amount, and the GUI shows how much is over. The limit is advisory.
+- **Monthly budgets.** Only expenses count toward the limit. Bursa groups them by month using the ledger's `Asia/Manila` time zone by default. The console shows overspending as a negative remaining amount, and the GUI shows how much is over. The limit is advisory. **9 > Delete a monthly budget**, or **Remove** under **Rations** in the GUI, deletes one month's limit after confirmation. The expenses it tracked stay in the journal.
 - **Savings goals.** Each wallet holds a stack of goals. The balance fills goal 1 first, and only the leftover flows to goal 2, and so on, so no peso counts twice. For example, PHP 700 with Laptop (500) then Trip (1000) shows Laptop 100% reached and Trip 20%. Moving a goal up the stack changes which goal fills first. Removing a goal asks for confirmation. An expense or outgoing transfer can reduce progress, starting with the last goals.
 - **Local storage.** Bursa loads the ledger on startup and saves after every change, on normal exit, and at end-of-input. If a save fails, the change stays in memory and Bursa retries after the next action; on exit it offers to retry or to quit without saving after confirmation (the GUI also offers to keep playing). `StorageManager` locks the data file for the session through a companion lock file, then saves by atomically replacing the previous snapshot. A corrupt or incompatible file stops startup and is preserved.
 - **Password.** Ledgers are unencrypted by default. **9 > Set password**, or the GUI's **Toolshed** (at least 8 characters, typed twice, hidden on a real terminal and in the GUI) encrypts the file with AES-256-GCM using a PBKDF2 key; Bursa then asks for the password on startup and exits after 5 wrong attempts without touching the file. **There is no password recovery: a forgotten password means the ledger cannot be opened.** The password can be changed or removed with the current one.
@@ -207,7 +207,7 @@ All images show the ledger created by the sample demo above.
 
 **Monthly rations**
 
-![Monthly rations showing PHP 174.50 left of PHP 300.00 for Daily spending](screenshots/GUI-Monthly-Rations.png)
+![Monthly rations showing PHP 174.50 left of PHP 300.00 for Daily spending, with a Remove button](screenshots/GUI-Monthly-Rations.png)
 
 **Quest board**
 
@@ -237,7 +237,7 @@ All images show the ledger created by the sample demo above.
 
 **Manage menu**
 
-![Bursa manage menu with remove entry, rename, delete, export, and password options](screenshots/Manage-Menu.png)
+![Bursa manage menu with remove entry, rename, delete, export, password, and delete budget options](screenshots/Manage-Menu.png)
 
 ## OOP concepts demonstrated
 
@@ -299,7 +299,7 @@ java "-Djava.awt.headless=true" -cp "out;src (gui)" GuiTest
 
 If `java` on `PATH` is older than 17, run the last two lines with the `java.exe` from the same folder as `javac`. Both tests use temporary files and never touch `bursa.dat`.
 
-[LedgerTest.java](src/LedgerTest.java) checks wallet balances, linked transfers, rejected transactions, monthly budget boundaries, savings progress, goal stacking and reordering, category totals, input limits, unique and renamed wallet names, backdated entries, entry removal, wallet deletion, readable journal lines, CSV escaping, storage, encryption, tamper detection, and wrong-password handling.
+[LedgerTest.java](src/LedgerTest.java) checks wallet balances, linked transfers, rejected transactions, monthly budget boundaries, budget deletion (also typed through the console menu), savings progress, goal stacking and reordering, category totals, input limits, unique and renamed wallet names, backdated entries, entry removal, wallet deletion, readable journal lines, CSV escaping, storage, encryption, tamper detection, and wrong-password handling.
 
 [GuiTest.java](src%20%28gui%29/GuiTest.java) plays through the GUI without opening a window. It checks every form, refused input, confirmations and cancelled dialogs, autosave, failed saves, the password screens, a corrupt file, turnip growth, names that look like HTML, the sound of each action, muting, and that every sound is different, short, and undistorted.
 
@@ -316,7 +316,6 @@ If `java` on `PATH` is older than 17, run the last two lines with the `java.exe`
 
 - Add a reversal workflow that keeps an audit trail, for organization wallets.
 - Add CSV import and a user-controlled backup and restore workflow.
-- Add a command to delete a monthly budget.
 
 ## Project contributors
 

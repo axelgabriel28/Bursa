@@ -90,6 +90,11 @@ public final class Wallet implements Serializable {
     }
 
     void setBudget(MonthlyBudget budget) { budgets.put(budget.getMonth(), budget); }
+
+    void removeBudget(YearMonth month) {
+        if (budgets.remove(month) == null) throw new IllegalArgumentException("No budget is set for " + month + ".");
+    }
+
     void addSavingsGoal(SavingsGoal goal) { goals().add(Objects.requireNonNull(goal)); }
 
     SavingsGoal removeSavingsGoal(int index) { return goals().remove(goalIndex(index)); }

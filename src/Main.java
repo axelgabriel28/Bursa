@@ -169,6 +169,7 @@ public final class Main {
         ConsoleUI.line("[4] Export to CSV");
         ConsoleUI.line(storage.hasPassword() ? "[5] Change password" : "[5] Set password");
         ConsoleUI.line("[6] Remove password");
+        ConsoleUI.line("[7] Delete a monthly budget");
         ConsoleUI.line("[0] Back");
         ConsoleUI.border();
         switch (prompt(scanner, "  Toolshed choice > ")) {
@@ -208,8 +209,9 @@ public final class Main {
                 ConsoleUI.notice("Password removed. The ledger is saved unencrypted.");
                 return true;
             }
+            case "7" -> { return removeBudget(scanner, ledger); }
             case "0" -> { return false; }
-            default -> throw new IllegalArgumentException("Choose a toolshed option from 0 to 6.");
+            default -> throw new IllegalArgumentException("Choose a toolshed option from 0 to 7.");
         }
     }
 
@@ -224,6 +226,18 @@ public final class Main {
         if (!confirm(scanner, "Are you sure you want to remove this entry?")) return cancelled();
         ledger.removeTransaction(walletId, chosen.getId());
         ConsoleUI.notice("Entry removed.");
+        return true;
+    }
+
+    private static boolean removeBudget(Scanner scanner, LedgerService ledger) {
+        Wallet wallet = ledger.getWallet(walletId(scanner, ledger));
+        List<MonthlyBudget> budgets = budgets(wallet);
+        if (budgets.isEmpty()) throw new IllegalArgumentException("This pouch has no monthly budgets.");
+        for (int i = 0; i < budgets.size(); i++) System.out.println("[" + (i + 1) + "] " + budgetLine(wallet, budgets.get(i), ledger));
+        YearMonth month = budgets.get(choose(prompt(scanner, "  Budget number > "), budgets.size())).getMonth();
+        if (!confirm(scanner, "Are you sure you want to delete the " + month + " budget? Its expenses stay.")) return cancelled();
+        ledger.removeBudget(wallet.getId(), month);
+        ConsoleUI.notice("Budget for " + month + " deleted.");
         return true;
     }
 
@@ -484,15 +498,21 @@ public final class Main {
         return lines;
     }
 
+    /** Oldest month first. */
+    private static List<MonthlyBudget> budgets(Wallet wallet) {
+        return wallet.getBudgets().values().stream().sorted(java.util.Comparator.comparing(MonthlyBudget::getMonth)).toList();
+    }
+
+    private static String budgetLine(Wallet wallet, MonthlyBudget budget, LedgerService ledger) {
+        BigDecimal spent = wallet.expensesFor(budget.getMonth(), ledger.getZone());
+        return "Budget " + budget.getMonth() + ": spent " + spent + " / " + budget.getLimit()
+                + ", remaining " + budget.remaining(spent);
+    }
+
     private static void details(Wallet wallet, LedgerService ledger) {
         ConsoleUI.title("POUCH INSPECTION / " + wallet.getName());
         System.out.println(wallet.getName() + " (" + wallet.getType() + ") | PHP " + wallet.getBalance());
-        wallet.getBudgets().entrySet().stream().sorted(java.util.Map.Entry.comparingByKey()).forEach(entry -> {
-            MonthlyBudget budget = entry.getValue();
-            BigDecimal spent = wallet.expensesFor(budget.getMonth(), ledger.getZone());
-            System.out.println("Budget " + budget.getMonth() + ": spent " + spent + " / "
-                    + budget.getLimit() + ", remaining " + budget.remaining(spent));
-        });
+        budgets(wallet).forEach(budget -> System.out.println(budgetLine(wallet, budget, ledger)));
         goalLines(wallet).forEach(System.out::println);
         ConsoleUI.notice("COIN JOURNAL");
         if (wallet.getHistory().isEmpty()) ConsoleUI.notice("No entries yet. Your story starts with a coin.");

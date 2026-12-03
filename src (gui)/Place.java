@@ -7,7 +7,7 @@ enum Place {
     ENTRY("Journal", "journal", "Coin journal", "Record income or an expense."),
     COURIER("Courier", "cart", "Courier", "Move coins between two pouches."),
     INSPECT("Inspect", "lens", "Inspect pouch", "Balance, history, and corrections."),
-    RATIONS("Rations", "bread", "Monthly rations", "Set a spending budget. It tracks expenses and never blocks them."),
+    RATIONS("Rations", "bread", "Monthly rations", "Set or remove a spending budget. It tracks expenses and never blocks them."),
     QUESTS("Quests", "board", "Quest board", "Savings goals. The balance fills quest 1 first, then the next."),
     HARVEST("Harvest", "basket", "Harvest report", "Spending by category for one month."),
     TOOLSHED("Toolshed", "hammer", "Toolshed", "Export, password, animation, and sound.");

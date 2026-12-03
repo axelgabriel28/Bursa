@@ -1,16 +1,21 @@
+import java.awt.BorderLayout;
+import java.awt.FlowLayout;
 import java.math.BigDecimal;
 import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.Comparator;
 import java.util.List;
+import javax.swing.JButton;
 import javax.swing.JPanel;
 import javax.swing.JTextField;
 
 @SuppressWarnings("serial")
 final class RationsScreen extends Screen {
+    private final Wallet wallet;
+
     RationsScreen(BursaGui game) {
         super(game, Place.RATIONS);
-        Wallet wallet = game.selected();
+        wallet = game.selected();
         JTextField amount = Theme.field("amount", "");
         put(0, 0, 2, "Pouch", pouch(true));
         put(0, 1, 2, "Month", monthPicker(false));
@@ -24,8 +29,25 @@ final class RationsScreen extends Screen {
         });
         List<JPanel> rows = wallet.getBudgets().values().stream()
                 .sorted(Comparator.comparing(MonthlyBudget::getMonth).reversed())
-                .map(budget -> row(wallet, budget, game.ledger().getZone(), budget.getMonth().toString())).toList();
+                .map(this::removableRow).toList();
         listBeside(list("Rations for " + wallet.getName(), "No rations yet. Set a limit to see spending against it.", rows));
+    }
+
+    private JPanel removableRow(MonthlyBudget budget) {
+        YearMonth month = budget.getMonth();
+        JButton remove = new Theme.Button("remove-" + month, "Remove", Theme.PARCHMENT, () -> game.act(this, Place.RATIONS, () -> {
+            if (game.ask(Sound.ASK, "Remove this ration?", "The " + month + " limit of " + Theme.peso(budget.getLimit())
+                    + " will be gone. Its expenses stay in the journal.", null, "Remove ration", "Keep it") != 0) return null;
+            game.ledger().removeBudget(wallet.getId(), month);
+            return new BursaGui.News(Sound.UPROOT, "Ration for " + month + " removed.");
+        }));
+        remove.getAccessibleContext().setAccessibleName("Remove the " + month + " ration");
+        JPanel tools = Theme.clear(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+        tools.add(remove);
+        JPanel row = Theme.clear(new BorderLayout(0, 6));
+        row.add(row(wallet, budget, game.ledger().getZone(), month.toString()), BorderLayout.CENTER);
+        row.add(tools, BorderLayout.SOUTH);
+        return row;
     }
 
     static JPanel row(Wallet wallet, MonthlyBudget budget, ZoneId zone, String name) {

@@ -124,6 +124,9 @@ public final class LedgerService implements Serializable {
         getWallet(walletId).setBudget(new MonthlyBudget(month, limit));
     }
 
+    /** Removes one month's limit; the expenses it tracked stay. */
+    public synchronized void removeBudget(UUID walletId, YearMonth month) { getWallet(walletId).removeBudget(month); }
+
     /** Adds a goal to the end of the wallet's stack. */
     public synchronized void addSavingsGoal(UUID walletId, String name, BigDecimal target) {
         getWallet(walletId).addSavingsGoal(new SavingsGoal(name, target));

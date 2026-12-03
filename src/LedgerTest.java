@@ -69,6 +69,15 @@ public final class LedgerTest {
         equal(money("-25.50"), personal.getBudgets().get(month).remaining(
                 personal.expensesFor(month, ledger.getZone())), "Over-budget tracking");
         equal(money("0.00"), personal.expensesFor(month.minusMonths(1), ledger.getZone()), "Separate months");
+        Wallet budgeted = report.createWallet("Budgeted", WalletType.PERSONAL);
+        report.addTransaction(budgeted.getId(), TransactionType.INCOME, money("20"), "Salary");
+        report.addTransaction(budgeted.getId(), TransactionType.EXPENSE, money("5"), "Food");
+        report.setBudget(budgeted.getId(), month, money("50"));
+        report.setBudget(budgeted.getId(), month.plusMonths(1), money("60"));
+        report.removeBudget(budgeted.getId(), month);
+        equal(java.util.Set.of(month.plusMonths(1)), budgeted.getBudgets().keySet(), "Only the chosen month's budget is removed");
+        equal(money("5.00"), budgeted.expensesFor(month, report.getZone()), "Expenses survive their budget");
+        invalid(() -> report.removeBudget(budgeted.getId(), month));
         // UTC January 31 is February 1 locally: month boundaries use the ledger's zone.
         Wallet boundary = new Wallet("Boundary", WalletType.PERSONAL);
         boundary.append(new Transaction(Instant.parse("2026-01-31T16:00:00Z"),
@@ -208,6 +217,7 @@ public final class LedgerTest {
                 check(!storage.fileIsEncrypted(), "Password removal saves plain");
                 equal(4, storage.load().getWallets().size(), "Plain again after removal");
             }
+            consoleRemovesBudget(data);
             Files.writeString(data, "damaged file");
             try (StorageManager storage = new StorageManager(data)) {
                 try {
@@ -222,6 +232,45 @@ public final class LedgerTest {
             Files.deleteIfExists(directory);
         }
         System.out.println("All Bursa regression checks passed.");
+    }
+
+    /** Types through the real menu: 9 > 7 lists the oldest month first, and only "y" deletes it. */
+    private static void consoleRemovesBudget(Path data) throws Exception {
+        YearMonth first = YearMonth.of(2026, 1);
+        UUID id;
+        try (StorageManager storage = new StorageManager(data)) {
+            LedgerService ledger = new LedgerService(ZoneId.of("Asia/Manila"));
+            id = ledger.createWallet("Daily", WalletType.PERSONAL).getId();
+            ledger.createWallet("Empty", WalletType.PERSONAL);
+            ledger.setBudget(id, first.plusMonths(1), money("200"));
+            ledger.setBudget(id, first, money("100"));
+            storage.save(ledger);
+        }
+        String shown = console(data, "9", "7", "1", "1", "n", "9", "7", "2", "0");
+        check(shown.contains("[1] Budget 2026-01: spent 0.00 / 100.00, remaining 100.00"), "Budget list: " + shown);
+        check(shown.contains("Cancelled. Nothing changed.") && shown.contains("This pouch has no monthly budgets."), "Refusals: " + shown);
+        equal(2, budgets(data, id).size(), "Cancelled removal keeps both budgets");
+        console(data, "9", "7", "1", "1", "y", "0");
+        equal(java.util.Set.of(first.plusMonths(1)), budgets(data, id).keySet(), "Console removes the chosen budget");
+    }
+
+    private static java.util.Map<YearMonth, MonthlyBudget> budgets(Path data, UUID wallet) throws IOException {
+        try (StorageManager storage = new StorageManager(data)) { return storage.load().getWallet(wallet).getBudgets(); }
+    }
+
+    private static String console(Path data, String... answers) {
+        java.io.InputStream in = System.in;
+        java.io.PrintStream out = System.out;
+        java.io.ByteArrayOutputStream shown = new java.io.ByteArrayOutputStream();
+        try {
+            System.setIn(new java.io.ByteArrayInputStream((String.join(System.lineSeparator(), answers) + System.lineSeparator()).getBytes()));
+            System.setOut(new java.io.PrintStream(shown, true));
+            Main.main(new String[] {data.toString()});
+        } finally {
+            System.setIn(in);
+            System.setOut(out);
+        }
+        return shown.toString();
     }
 
     private static BigDecimal money(String value) { return new BigDecimal(value).setScale(2, java.math.RoundingMode.UNNECESSARY); }

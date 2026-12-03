@@ -146,6 +146,16 @@ public final class GuiTest {
         click(game, "submit");
         equal(new BigDecimal("300.00"), daily.getBudgets().get(YearMonth.now(ledger.getZone()).plusMonths(1)).getLimit(), "Budget");
         heard(Sound.RATION);
+        String nextMonth = YearMonth.now(ledger.getZone()).plusMonths(1).toString();
+        ANSWERS.add(1);
+        click(game, "remove-" + nextMonth);
+        equal(1, daily.getBudgets().size(), "Cancelled removal keeps the budget");
+        heard(Sound.ASK);
+        ANSWERS.add(0);
+        click(game, "remove-" + nextMonth);
+        equal(0, daily.getBudgets().size(), "Budget removed");
+        heard(Sound.UPROOT);
+        equal(0, storage.load().getWallet(daily.getId()).getBudgets().size(), "Budget removal is autosaved");
 
         // Quests: stack order, reorder, remove with confirmation.
         quest(game, emergency, "Laptop", "500");
