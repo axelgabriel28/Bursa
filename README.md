@@ -32,9 +32,9 @@ Students, individuals managing several spending or savings balances, and small s
 | Member | Project role |
 | --- | --- |
 | Axel Gabriel | Java development |
-| Jhonrius Bolano | Requirements and user workflow (proposed) |
-| John Louis Aclan | Testing and demo preparation (proposed) |
-| Luis Andrei Cataoang | Documentation and UML (proposed) |
+| John Louis T. Aclan | Documentation and UML diagram |
+| Jhon Rius M. Bolaño | Requirements and user workflow |
+| Louis Andrei D. Catapang | Testing and demo preparation |
 
 ## Technologies used
 
@@ -320,4 +320,4 @@ If `java` on `PATH` is older than 17, run the last two lines with the `java.exe`
 ## Project contributors
 
 - [Axel Gabriel (axelgabriel28)](https://github.com/axelgabriel28) is the contributor recorded in the repository's Git history.
-- Jhonrius Bolano, John Louis Aclan, and Luis Andrei Cataoang are Bursa team members. See the proposed assignments under [Team members and roles](#team-members-and-roles).
+- John Louis T. Aclan, Jhon Rius M. Bolaño, and Louis Andrei D. Catapang are Bursa team members. See their roles under [Team members and roles](#team-members-and-roles).
