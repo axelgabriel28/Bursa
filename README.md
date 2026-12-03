@@ -241,13 +241,41 @@ All images show the ledger created by the sample demo above.
 
 ## OOP concepts demonstrated
 
+The code samples below are shortened from the project's own classes. `// ...` marks omitted code.
+
 ### Encapsulation
 
 [Wallet.java](src/Wallet.java) keeps the balance, history, budgets, and goal stack in private fields. `getHistory()` and `getBudgets()` return unmodifiable snapshots, so callers cannot edit those collections directly. In the normal program flow, [LedgerService.java](src/LedgerService.java) validates operations before calling the wallet's package-private methods such as `append()`, `remove()`, and `rename()`. For example, `transfer()` checks both wallets and the available funds before it records either entry, and `removeTransaction()` checks that no wallet would go below zero before it removes both halves of a transfer.
 
+```java
+public final class Wallet implements Serializable {
+    private String name;
+    private BigDecimal balance = new BigDecimal("0.00");
+    private final ArrayList<Transaction> history = new ArrayList<>();
+    // ...
+
+    public BigDecimal getBalance() { return balance; }
+    public List<Transaction> getHistory() { return List.copyOf(history); }
+
+    void rename(String newName) {
+        if (newName == null || newName.isBlank()) throw new IllegalArgumentException("Wallet name is required.");
+        name = newName.trim();
+    }
+    // ...
+}
+```
+
 ### Abstraction
 
 [LedgerStorage.java](src/LedgerStorage.java) defines the persistence operations `load()`, `save()`, and `close()`. Code that uses this interface can work with a ledger without handling file locks, Java serialization, encryption, or snapshot replacement. [StorageManager.java](src/StorageManager.java) handles those details. [Money.java](src/Money.java) hides amount rules (two decimals, positive, at most PHP 999,999,999.99, no scientific notation) behind `parse()` and `positive()`. Both interfaces follow the same principle when they call `LedgerService.transfer()` to move funds through one operation. In the GUI, the abstract class [Screen.java](src%20%28gui%29/Screen.java) hides layout, focus, and error display, so a screen only lists its fields with `put()` and its main action with `submit()`.
+
+```java
+public interface LedgerStorage extends AutoCloseable {
+    LedgerService load() throws IOException;
+    void save(LedgerService ledger) throws IOException;
+    @Override void close() throws IOException;
+}
+```
 
 ### Inheritance
 
@@ -255,11 +283,62 @@ All images show the ledger created by the sample demo above.
 
 The GUI has a class hierarchy of its own. [BursaGui.java](src%20%28gui%29/BursaGui.java) and `Screen` extend Swing's `JPanel`. Eight screens, such as [EntryScreen.java](src%20%28gui%29/EntryScreen.java) and [QuestScreen.java](src%20%28gui%29/QuestScreen.java), extend `Screen` and inherit its parchment board, pouch selector, date rule, and error line.
 
+```java
+abstract class Screen extends JPanel {
+    final BursaGui game;
+    // ...
+
+    Screen(BursaGui game, Place place) {
+        super(null);
+        this.game = game;
+        // ...
+    }
+
+    void put(int column, int row, int span, String label, JComponent control) {
+        // ...
+    }
+    // ...
+}
+
+final class EntryScreen extends Screen {
+    EntryScreen(BursaGui game) {
+        super(game, Place.ENTRY);
+        // ...
+        put(0, 0, 1, "Pouch", pouch(false)); // put() and pouch() are inherited from Screen.
+        // ...
+    }
+}
+```
+
 ### Polymorphism
 
 An interface reference such as `LedgerStorage storage = new StorageManager(file)` can call `storage.save(ledger)`, and Java dispatches the call to the `StorageManager` implementation. Exceptions are polymorphic too: when the console unlocks an encrypted ledger, it catches `WrongPasswordException` to count attempts, while every other storage failure is handled by the general `catch (IOException e)` in `Main`. Bursa also uses method overriding in [Transaction.java](src/Transaction.java): `Transaction.toString()` overrides `Object.toString()` to describe an entry with its timestamp, type, amount, category, and transfer references.
 
 In the GUI, [Place.java](src%20%28gui%29/Place.java) builds a different screen for each hotbar slot, and `BursaGui.open()` shows any of them as a `JComponent` without knowing which one it is. The buttons and panels override `paintComponent()` to draw their pixel frames. [GuiTest.java](src%20%28gui%29/GuiTest.java) overrides `ask()` and `emit()` to answer dialogs and to record sounds instead of playing them.
+
+```java
+public final class StorageManager implements LedgerStorage {
+    // ...
+    @Override public LedgerService load() throws IOException { return load(null); }
+
+    public synchronized void save(LedgerService ledger) throws IOException {
+        // ...
+    }
+
+    @Override public synchronized void close() throws IOException {
+        try { lock.release(); } finally { lockChannel.close(); }
+    }
+}
+
+public final class Transaction implements Serializable {
+    // ...
+    @Override public String toString() {
+        return timestamp + " | " + type + " | " + amount + " | " + category
+                + (transferId == null ? "" : " | transfer=" + transferId
+                + " | wallet=" + counterpartyWalletId);
+    }
+}
+```
 
 ## Source layout
 
