@@ -9,7 +9,7 @@
 
 ## Project description
 
-Bursa is an offline Java program for managing separate wallets in Philippine pesos (PHP). It includes a farm-themed desktop GUI and a command-line interface. It records income and expenses, moves money between wallets, tracks monthly spending, and measures progress toward savings goals. Bursa calls wallets **pouches** and shows their combined balance as the **treasury**.
+Bursa: A Localized Multi Ledger Financial Management System, is an offline Java program for managing separate wallets in Philippine pesos (PHP). It includes a farm-themed desktop GUI and a command-line interface. It records income and expenses, moves money between wallets, tracks monthly spending, and measures progress toward savings goals. Bursa calls wallets **pouches** and shows their combined balance as the **treasury**.
 
 ## Problem being addressed
 
